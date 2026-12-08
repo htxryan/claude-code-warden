@@ -30,7 +30,13 @@ rm "$repo/dist/Warden-arm64" "$repo/dist/Warden-x86_64"
 cp "$repo/app/Info.plist" "$app/Contents/Info.plist"
 cp "$repo/warden.py" "$app/Contents/Resources/"
 cp "$repo/rc/claude-rc-start.sh" "$app/Contents/Resources/rc/"
-codesign --force --sign - "$app" >/dev/null
+# WARDEN_SIGN_IDENTITY (a Developer ID Application certificate) signs for
+# distribution; without it the app is ad-hoc signed for this Mac.
+if [ -n "${WARDEN_SIGN_IDENTITY:-}" ]; then
+  codesign --force --options runtime --timestamp --sign "$WARDEN_SIGN_IDENTITY" "$app"
+else
+  codesign --force --sign - "$app" >/dev/null
+fi
 echo "Built $app"
 
 [ "${1:-}" = "--install" ] || exit 0

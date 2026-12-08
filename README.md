@@ -15,7 +15,7 @@ python3 warden.py install        # background agent + ~/.local/bin/warden
 scripts/build-app.sh --install   # window + menu bar app (optional)
 ```
 
-Or download `Warden.app.zip` from [Releases](https://github.com/htxryan/claude-code-warden/releases). It is ad-hoc signed, so run `xattr -dr com.apple.quarantine Warden.app` before first launch.
+Or download the signed, notarized `Warden.app.zip` from [Releases](https://github.com/htxryan/claude-code-warden/releases).
 
 ## Commands
 
@@ -51,7 +51,7 @@ scripts/build-app.sh
 dist/Warden.app/Contents/MacOS/Warden --render out.png tests/fixtures/status.json --window
 ```
 
-CI runs the tests and a universal app build on every push. A `v*` tag publishes `Warden.app.zip` to Releases.
+CI runs the tests and a universal app build on every push. A `v*` tag runs `scripts/release.sh` on the maintainer's self-hosted runner, which signs, notarizes and publishes `Warden.app.zip`.
 
 ## License
 
