@@ -29,31 +29,7 @@ Or download `Warden.app.zip` from [Releases](https://github.com/htxryan/claude-c
 | `warden usage` | Claude plan usage: current session and this week |
 | `warden rc list \| start PATH \| stop PATH --yes` | Remote Control servers |
 
-## How it works
-
-Claude Code sets `CLAUDE_PID` in the environment of every process it starts, which survives `nohup` and `setsid`. Warden reads it to tie each process to its session. Memory is physical footprint, so compressed and swapped pages count.
-
-Every 30 s the agent logs a sample to `~/Library/Logs/warden/`, stops leftovers, lowers sessions to nice 10 when load exceeds the core count, and notifies on low memory or a session over 6 GB.
-
-| Tier | Meaning | Stopped automatically |
-| --- | --- | --- |
-| dead | Its Claude process exited | Yes |
-| gone | Detached, and its folder was deleted | Yes |
-| archived | Its Desktop session is archived | Yes |
-| idle | Session idle over 4 h | Under memory pressure |
-| unowned | Dev tool with no Claude owner | No |
-
-Never stopped: Claude itself, a live session's MCP servers, launchd jobs, processes with `WARDEN_KEEP=1`, and `protect` patterns.
-
-## Claude usage
-
-Claude Code passes plan usage (`rate_limits`) to your status line command. Add one line to that command so Warden can show it:
-
-```bash
-printf '%s' "$input" | ~/.local/bin/warden usage --record   # $input = the JSON on stdin
-```
-
-Claude Code provides the 5-hour and weekly limits only (Pro, Max and Ultra plans), not per-model limits.
+How sessions are tracked, leftover tiers, and where the usage figures come from: [docs/how-it-works.md](docs/how-it-works.md).
 
 ## Remote Control servers
 

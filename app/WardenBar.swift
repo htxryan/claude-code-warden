@@ -709,7 +709,7 @@ struct UsageSection: View {
                         .font(.system(size: 10)).foregroundStyle(.tertiary)
                 }
             } else {
-                Text("Claude usage shows here once your status line saves it: add `printf '%s' \"$input\" | warden usage --record` to your status line command.")
+                Text("Claude usage appears after the next status line update of a Claude Code session in a terminal.")
                     .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -740,10 +740,6 @@ struct SystemHeader: View {
                 Text("free \(s.free_pct)%").foregroundStyle(color).font(.system(size: 12, weight: .semibold))
                 Badge(text: "pressure \(levelName(s.level))", color: color)
                 Spacer()
-                let load = s.load.first ?? 0
-                Text(String(format: "load %.0f / %d cores", load, s.ncpu))
-                    .font(.system(size: 11))
-                    .foregroundStyle(load > Double(s.ncpu) ? .orange : .secondary)
             }
             MemBar(fraction: used, color: color)
             HStack(spacing: 14) {

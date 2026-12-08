@@ -223,6 +223,32 @@ class Usage(unittest.TestCase):
         self.assertEqual((five["label"], five["used"], five["expired"]), ("Current session", 0.0, True))
         self.assertEqual((week["label"], week["used"], week["expired"]), ("This week", 96.0, False))
 
+    def test_statusline_wire_keeps_and_restores_the_original(self):
+        import json, os, tempfile
+        d = tempfile.mkdtemp()
+        settings, saved = os.path.join(d, "settings.json"), os.path.join(d, "saved.json")
+        orig = {"type": "command", "command": "~/.claude/statusline.sh", "padding": 0}
+        with open(settings, "w") as f:
+            json.dump({"model": "x", "statusLine": orig}, f)
+        self.assertEqual(warden.statusline_wire(settings, saved, "W"), "wrapped")
+        self.assertEqual(warden.statusline_wire(settings, saved, "W"), "already")
+        with open(settings) as f:
+            s = json.load(f)
+        self.assertEqual(s["statusLine"], {"type": "command", "command": "W", "padding": 0})
+        self.assertEqual(s["model"], "x")
+        self.assertTrue(warden.statusline_unwire(settings, saved, "W"))
+        with open(settings) as f:
+            self.assertEqual(json.load(f)["statusLine"], orig)
+
+    def test_statusline_wire_without_one(self):
+        import json, os, tempfile
+        d = tempfile.mkdtemp()
+        settings, saved = os.path.join(d, "settings.json"), os.path.join(d, "saved.json")
+        self.assertEqual(warden.statusline_wire(settings, saved, "W"), "added")
+        self.assertTrue(warden.statusline_unwire(settings, saved, "W"))
+        with open(settings) as f:
+            self.assertNotIn("statusLine", json.load(f))
+
     def test_nothing_saved(self):
         self.assertIsNone(warden.usage_read(NOW, "/nonexistent/usage.json"))
 

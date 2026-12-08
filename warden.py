@@ -59,6 +59,11 @@ SNAPSHOTS_PATH = os.path.join(LOG_DIR, "snapshots.log")
 USAGE_PATH = os.path.join(LOG_DIR, "usage.json")
 USAGE_WINDOWS = (("five_hour", "Current session"), ("seven_day", "This week"))
 CONFIG_PATH = os.path.join(HOME, ".config", "warden", "config.json")
+# Claude Code passes plan usage only to a status line command, so `warden
+# install` puts `warden statusline` in front of yours; it saves the usage and
+# then runs your original command, whose output shows as before.
+CLAUDE_SETTINGS = os.path.join(HOME, ".claude", "settings.json")
+STATUSLINE_SAVED = os.path.join(HOME, ".config", "warden", "statusline.json")
 DESKTOP_SESSIONS = os.path.join(HOME, "Library", "Application Support", "Claude", "claude-code-sessions")
 LABEL = "io.github.htxryan.warden"
 PLIST_PATH = os.path.join(HOME, "Library", "LaunchAgents", LABEL + ".plist")
@@ -1583,10 +1588,17 @@ def cmd_install(args, cfg):
         return 1
     print("Linked %s -> %s" % (LINK_PATH, script))
     print("Loaded %s (every %ds). Logs: %s" % (PLIST_PATH, args.interval, LOG_DIR))
+    if not args.no_statusline:
+        what = statusline_wire()
+        print({"already": "Claude Code status line already reports usage to warden.",
+               "wrapped": "Claude Code status line now reports usage to warden, then runs yours as before.",
+               "added": "Added a Claude Code status line that reports usage to warden (it shows nothing)."}[what])
     return 0
 
 
 def cmd_uninstall(args, cfg):
+    if statusline_unwire():
+        print("Restored your Claude Code status line")
     subprocess.run(["/bin/launchctl", "bootout", "gui/%d/%s" % (os.getuid(), LABEL)], capture_output=True)
     for path in (PLIST_PATH, LINK_PATH):
         if os.path.islink(path) or os.path.exists(path):
@@ -1609,14 +1621,85 @@ def cmd_usage(args, cfg):
         print(json.dumps(u))
         return 0
     if not u:
-        print("No usage saved yet. Add to your status line command:\n"
-              "  printf '%s' \"$input\" | warden usage --record")
+        print("No usage saved yet. It arrives with the next status line update of a Claude Code\n"
+              "session in a terminal (`warden install` hooks the status line).")
         return 0
     for w in u["windows"]:
         when = "reset" if w["expired"] else time.strftime("resets %a %H:%M", time.localtime(w["resets_at"])) if w["resets_at"] else ""
         print("%-16s %5.1f%% used  %s" % (w["label"], w["used"], when))
     print("as of %s ago" % dur(u["age_s"]))
     return 0
+
+
+def statusline_command(link: str = LINK_PATH) -> str:
+    return '"%s" statusline' % link
+
+
+def _load_json(path: str, default):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return default
+
+
+def _save_json(path: str, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d" % (path, os.getpid())
+    with open(tmp, "w") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+    os.replace(tmp, path)
+
+
+def statusline_wire(settings_path: str = CLAUDE_SETTINGS, saved_path: str = STATUSLINE_SAVED,
+                    command: Optional[str] = None) -> str:
+    """Put warden in front of the Claude Code status line. Returns what happened."""
+    command = command or statusline_command()
+    settings = _load_json(settings_path, {})
+    cur = settings.get("statusLine")
+    if isinstance(cur, dict) and cur.get("command") == command:
+        return "already"
+    _save_json(saved_path, {"statusLine": cur})
+    new = dict(cur) if isinstance(cur, dict) else {"type": "command"}
+    new["type"] = "command"
+    new["command"] = command
+    settings["statusLine"] = new
+    _save_json(settings_path, settings)
+    return "wrapped" if cur else "added"
+
+
+def statusline_unwire(settings_path: str = CLAUDE_SETTINGS, saved_path: str = STATUSLINE_SAVED,
+                      command: Optional[str] = None) -> bool:
+    """Give the status line back. True if warden had it."""
+    command = command or statusline_command()
+    settings = _load_json(settings_path, {})
+    cur = settings.get("statusLine")
+    if not (isinstance(cur, dict) and cur.get("command") == command):
+        return False
+    orig = _load_json(saved_path, {}).get("statusLine")
+    if orig:
+        settings["statusLine"] = orig
+    else:
+        settings.pop("statusLine", None)
+    _save_json(settings_path, settings)
+    if os.path.exists(saved_path):
+        os.remove(saved_path)
+    return True
+
+
+def cmd_statusline(args, cfg):
+    """Claude Code's status line: save plan usage, then run the original command."""
+    data = sys.stdin.buffer.read()
+    try:
+        usage_record(json.loads(data.decode("utf-8", "replace")), time.time())
+    except Exception:
+        pass  # never break the status line
+    orig = (_load_json(STATUSLINE_SAVED, {}).get("statusLine") or {}).get("command")
+    if not orig:
+        return 0
+    sys.stdout.flush()
+    return subprocess.run(orig, shell=True, input=data).returncode
 
 
 def cmd_config(args, cfg):
@@ -1650,11 +1733,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     ins = sub.add_parser("install", help="install the launchd agent and the ~/.local/bin link")
     ins.add_argument("--interval", type=int, default=30)
     ins.add_argument("--force", action="store_true", help="install even from a git worktree")
+    ins.add_argument("--no-statusline", action="store_true",
+                     help="leave the Claude Code status line alone (no usage panel)")
     sub.add_parser("uninstall", help="remove the launchd agent and the link")
     sub.add_parser("config", help="show the effective configuration")
     us = sub.add_parser("usage", help="Claude plan usage (5-hour and weekly) saved by your status line")
     us.add_argument("--record", action="store_true", help="read a status line payload on stdin and save its rate_limits")
     us.add_argument("--json", action="store_true")
+    sub.add_parser("statusline", help="Claude Code status line hook (set up by install): saves usage, runs yours")
     rc = sub.add_parser("rc", help="Remote Control servers: list, start or stop one (folder list: %s)" % RC_FOLDERS_FILE)
     rc.add_argument("action", choices=["list", "start", "stop", "install", "uninstall"])
     rc.add_argument("path", nargs="?", help="folder (start, stop) or server tag (stop)")
@@ -1667,7 +1753,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     handler = {
         "top": cmd_top, "leftovers": cmd_leftovers, "reap": cmd_reap, "kill-session": cmd_kill_session,
         "tick": cmd_tick, "log": cmd_log, "install": cmd_install, "uninstall": cmd_uninstall, "config": cmd_config,
-        "rc": cmd_rc, "usage": cmd_usage,
+        "rc": cmd_rc, "usage": cmd_usage, "statusline": cmd_statusline,
     }[args.cmd]
     return handler(args, cfg) or 0
 
