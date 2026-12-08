@@ -323,6 +323,8 @@ class System:
     load: Tuple[float, float, float]
     ncpu: int
     compressed: int = 0
+    used: int = 0    # what Activity Monitor calls Memory Used: app memory + wired + compressed
+    cached: int = 0  # file cache and purgeable memory, which macOS frees when it needs room
 
 
 def read_system() -> System:
@@ -341,17 +343,24 @@ def read_system() -> System:
     if m:
         swap = int(float(m.group(1)) * 1024 * 1024)
     level = sysctl("kern.memorystatus_vm_pressure_level")
-    compressed = 0
+    compressed = used = cached = 0
     try:
         vm = subprocess.run(["/usr/bin/vm_stat"], capture_output=True, text=True, timeout=10).stdout
         page = re.search(r"page size of (\d+) bytes", vm)
-        comp = re.search(r"occupied by compressor:\s+(\d+)", vm)
-        if page and comp:
-            compressed = int(comp.group(1)) * int(page.group(1))
+        pages = {k.strip().strip('"'): int(v) for k, v in re.findall(r"^([^:\n]+):\s+(\d+)\.", vm, re.M)}
+        if page:
+            size = int(page.group(1))
+            compressed = pages.get("Pages occupied by compressor", 0) * size
+            purgeable = pages.get("Pages purgeable", 0)
+            app = max(pages.get("Anonymous pages", 0) - purgeable, 0) * size
+            used = app + pages.get("Pages wired down", 0) * size + compressed
+            cached = (pages.get("File-backed pages", 0) + purgeable) * size
     except Exception:
         pass
     return System(
         compressed=compressed,
+        used=used,
+        cached=cached,
         mem_total=int(sysctl("hw.memsize") or 0),
         free_pct=free,
         level=int(level) if level.isdigit() else 0,
@@ -934,12 +943,9 @@ def render_top(model: Model, system: System, now: float, cfg: Dict) -> str:
     out = []
     lvl = LEVEL_NAME.get(system.level, str(system.level))
     lvl_s = c(lvl, "31;1" if system.level >= 4 else "33;1" if system.level >= 2 else "32")
-    free_s = c("%d%%" % system.free_pct, "31;1" if system.free_pct < 15 else "33" if system.free_pct < 30 else "32")
-    load = system.load[0]
-    load_s = c("%.1f" % load, "31;1" if load > system.ncpu * 1.5 else "33" if load > system.ncpu else "32")
-    out.append("%s  %s  RAM %s  free %s  pressure %s  swap %s  compressed %s  load %s / %d cores" % (
-        c("warden", "1"), time.strftime("%H:%M:%S"), gb(system.mem_total), free_s, lvl_s, gb(system.swap_used),
-        gb(system.compressed), load_s, system.ncpu))
+    out.append("%s  %s  RAM %s used of %s  cached %s  pressure %s  swap %s  compressed %s" % (
+        c("warden", "1"), time.strftime("%H:%M:%S"), gb(system.used), gb(system.mem_total), gb(system.cached),
+        lvl_s, gb(system.swap_used), gb(system.compressed)))
 
     sess = sorted(model.sessions.values(), key=lambda s: -s.mem)
     tot_mem = sum(s.mem for s in sess)
@@ -1052,6 +1058,7 @@ def status_json(model: Model, system: System, now: float, cfg: Dict) -> Dict:
     return {
         "ts": int(now),
         "system": {"mem_total_mb": system.mem_total // 2 ** 20, "free_pct": system.free_pct, "level": system.level,
+                   "used_mb": system.used // 2 ** 20, "cached_mb": system.cached // 2 ** 20,
                    "swap_mb": system.swap_used // 2 ** 20, "compressed_mb": system.compressed // 2 ** 20,
                    "load": [round(x, 2) for x in system.load], "ncpu": system.ncpu,
                    # Sum of every process's %cpu (100 = one core), the same measure as the sessions'.

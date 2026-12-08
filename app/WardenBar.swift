@@ -57,6 +57,8 @@ struct WLeftover: Decodable, Identifiable {
 struct WSystem: Decodable {
     let mem_total_mb: Int
     let free_pct: Int
+    var used_mb: Int? = nil
+    var cached_mb: Int? = nil
     let level: Int
     let swap_mb: Int
     let compressed_mb: Int
@@ -406,8 +408,8 @@ final class Store: ObservableObject {
     }
 
     var labelText: String {
-        if let s = status { return shortMem(s.sessions.reduce(0) { $0 + $1.mem_mb }) + " · \(s.system.free_pct)%" }
-        if let s = sample { return shortMem(s.sessions_mb ?? 0) + " · \(s.free)%" }
+        if let s = status { return shortMem(s.sessions.reduce(0) { $0 + $1.mem_mb }) }
+        if let s = sample { return shortMem(s.sessions_mb ?? 0) }
         return "warden"
     }
 }
@@ -733,17 +735,20 @@ struct UsageSection: View {
 struct SystemHeader: View {
     let s: WSystem
     var body: some View {
-        let used = 1 - Double(s.free_pct) / 100
-        let color: Color = s.level >= 4 || s.free_pct < 12 ? .red : s.level >= 2 || s.free_pct < 25 ? .orange : .green
+        // Memory used as Activity Monitor counts it; the color is macOS's own
+        // pressure, since a Mac with most RAM in use can still be fine.
+        let usedMB = s.used_mb ?? s.mem_total_mb * (100 - s.free_pct) / 100
+        let used = Double(usedMB) / Double(max(s.mem_total_mb, 1))
+        let color: Color = s.level >= 4 ? .red : s.level >= 2 ? .orange : .green
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("RAM \(mem(s.mem_total_mb))").font(.system(size: 12, weight: .semibold))
-                Text("free \(s.free_pct)%").foregroundStyle(color).font(.system(size: 12, weight: .semibold))
+                Text("RAM \(mem(usedMB)) of \(mem(s.mem_total_mb)) used").font(.system(size: 12, weight: .semibold))
                 Badge(text: "pressure \(levelName(s.level))", color: color)
                 Spacer()
             }
             MemBar(fraction: used, color: color)
             HStack(spacing: 14) {
+                if let cached = s.cached_mb { Text("cached files \(mem(cached))") }
                 Text("swap \(mem(s.swap_mb))")
                 Text("compressed \(mem(s.compressed_mb))")
             }

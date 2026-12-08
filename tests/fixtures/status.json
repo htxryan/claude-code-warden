@@ -3,6 +3,8 @@
  "system": {
   "mem_total_mb": 65536,
   "free_pct": 58,
+  "used_mb": 47104,
+  "cached_mb": 9216,
   "level": 1,
   "swap_mb": 2100,
   "compressed_mb": 5400,
