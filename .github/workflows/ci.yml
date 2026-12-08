@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tests (system Python, what launchd runs)
+        run: /usr/bin/python3 -m unittest -v test_warden
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Tests (Python 3.13)
+        run: python -m unittest -v test_warden
+      - name: CLI smoke test
+        run: |
+          python warden.py config
+          python warden.py top
+          python warden.py top --json > /dev/null
+
+  app:
+    runs-on: macos-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build Warden.app (universal)
+        run: scripts/build-app.sh
+      - name: Render smoke test
+        run: dist/Warden.app/Contents/MacOS/Warden --render render.png tests/fixtures/status.json --window
+      - name: Zip
+        run: ditto -c -k --keepParent dist/Warden.app Warden.app.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Warden.app
+          path: |
+            Warden.app.zip
+            render.png
+      - name: Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" Warden.app.zip --title "$GITHUB_REF_NAME" --generate-notes

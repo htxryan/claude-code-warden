@@ -1,0 +1,295 @@
+{
+ "ts": 1796700000,
+ "system": {
+  "mem_total_mb": 65536,
+  "free_pct": 58,
+  "level": 1,
+  "swap_mb": 2100,
+  "compressed_mb": 5400,
+  "load": [
+   9.2,
+   8.1,
+   7.5
+  ],
+  "ncpu": 18,
+  "cpu_sum": 740.0
+ },
+ "sessions": [
+  {
+   "pid": 4101,
+   "title": "Fix the flaky checkout test",
+   "host_id": "",
+   "cli_id": "",
+   "cwd": "~/src/shop-web",
+   "idle_s": 60,
+   "archived": false,
+   "idle": false,
+   "runaway": true,
+   "mem_mb": 7350,
+   "cpu": 312.0,
+   "procs": [
+    {
+     "pid": 4310,
+     "ppid": 1,
+     "name": "node",
+     "desc": "node vitest run --watch=false",
+     "mem_mb": 5900,
+     "cpu": 280.0,
+     "age_s": 600,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": "task"
+    },
+    {
+     "pid": 4101,
+     "ppid": 1,
+     "name": "claude",
+     "desc": "claude",
+     "mem_mb": 470,
+     "cpu": 3.0,
+     "age_s": 86400,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": "claude"
+    },
+    {
+     "pid": 4120,
+     "ppid": 1,
+     "name": "node",
+     "desc": "node mcp/server.js",
+     "mem_mb": 180,
+     "cpu": 0.0,
+     "age_s": 86400,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": "server"
+    }
+   ]
+  },
+  {
+   "pid": 4202,
+   "title": "Payments API refactor",
+   "host_id": "",
+   "cli_id": "",
+   "cwd": "~/src/payments-api",
+   "idle_s": 240,
+   "archived": false,
+   "idle": false,
+   "runaway": false,
+   "mem_mb": 1900,
+   "cpu": 108.0,
+   "procs": [
+    {
+     "pid": 4400,
+     "ppid": 1,
+     "name": "python3",
+     "desc": "python3 -m pytest -n 8",
+     "mem_mb": 1200,
+     "cpu": 104.0,
+     "age_s": 600,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": "task"
+    },
+    {
+     "pid": 4202,
+     "ppid": 1,
+     "name": "claude",
+     "desc": "claude",
+     "mem_mb": 460,
+     "cpu": 4.0,
+     "age_s": 86400,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": "claude"
+    }
+   ]
+  },
+  {
+   "pid": 4303,
+   "title": "Docs site redesign",
+   "host_id": "",
+   "cli_id": "",
+   "cwd": "~/src/docs-site",
+   "idle_s": 1500,
+   "archived": false,
+   "idle": false,
+   "runaway": false,
+   "mem_mb": 1100,
+   "cpu": 21.0,
+   "procs": [
+    {
+     "pid": 4500,
+     "ppid": 1,
+     "name": "node",
+     "desc": "node vite --port 5173",
+     "mem_mb": 520,
+     "cpu": 18.0,
+     "age_s": 600,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": "detached"
+    },
+    {
+     "pid": 4303,
+     "ppid": 1,
+     "name": "claude",
+     "desc": "claude",
+     "mem_mb": 450,
+     "cpu": 3.0,
+     "age_s": 86400,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": "claude"
+    }
+   ]
+  },
+  {
+   "pid": 4404,
+   "title": "Dependency upgrades",
+   "host_id": "",
+   "cli_id": "",
+   "cwd": "~/src/shop-web",
+   "idle_s": 32400,
+   "archived": false,
+   "idle": true,
+   "runaway": false,
+   "mem_mb": 930,
+   "cpu": 0.0,
+   "procs": [
+    {
+     "pid": 4404,
+     "ppid": 1,
+     "name": "claude",
+     "desc": "claude",
+     "mem_mb": 440,
+     "cpu": 0.0,
+     "age_s": 172800,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": "claude"
+    }
+   ]
+  }
+ ],
+ "rc_servers": {
+  "count": 2,
+  "mem_mb": 176
+ },
+ "rc_list": [
+  {
+   "path": "~/src/shop-web",
+   "tag": "shop-web",
+   "configured": true,
+   "pid": 5101,
+   "mem_mb": 88,
+   "age_s": 259200,
+   "sessions": 0,
+   "name": "mac-shop-web"
+  },
+  {
+   "path": "~/src/payments-api",
+   "tag": "payments-api",
+   "configured": true,
+   "pid": 5102,
+   "mem_mb": 88,
+   "age_s": 259200,
+   "sessions": 1,
+   "name": "mac-payments-api"
+  }
+ ],
+ "leftovers": [
+  {
+   "tier": "dead",
+   "reason": "its Claude session process has exited",
+   "root_pid": 6001,
+   "pids": [
+    6001,
+    6002
+   ],
+   "mem_mb": 410,
+   "cpu": 0.0,
+   "age_s": 7200,
+   "owner_pid": 3999,
+   "owner_title": null,
+   "cwd": "~/src/shop-web",
+   "command": "node next dev",
+   "procs": [
+    {
+     "pid": 6001,
+     "ppid": 1,
+     "name": "node",
+     "desc": "node next dev",
+     "mem_mb": 380,
+     "cpu": 0.0,
+     "age_s": 600,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": null
+    },
+    {
+     "pid": 6002,
+     "ppid": 1,
+     "name": "node",
+     "desc": "node postcss-worker",
+     "mem_mb": 30,
+     "cpu": 0.0,
+     "age_s": 600,
+     "nice": 0,
+     "cwd": "~/src/app",
+     "kind": null
+    }
+   ]
+  }
+ ],
+ "others": [
+  {
+   "name": "Google Chrome",
+   "procs": 21,
+   "mem_mb": 3400,
+   "cpu": 40.0
+  },
+  {
+   "name": "Slack",
+   "procs": 6,
+   "mem_mb": 900,
+   "cpu": 4.0
+  },
+  {
+   "name": "Docker",
+   "procs": 9,
+   "mem_mb": 2100,
+   "cpu": 25.0
+  },
+  {
+   "name": "Music",
+   "procs": 3,
+   "mem_mb": 350,
+   "cpu": 1.0
+  }
+ ],
+ "config": {
+  "idle_hours": 4,
+  "runaway_session_gb": 6
+ },
+ "cores": [
+  0.82,
+  0.78,
+  0.74,
+  0.69,
+  0.66,
+  0.61,
+  0.55,
+  0.48,
+  0.42,
+  0.37,
+  0.31,
+  0.27,
+  0.22,
+  0.18,
+  0.14,
+  0.1,
+  0.07,
+  0.04
+ ]
+}
