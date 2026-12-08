@@ -6,6 +6,7 @@
 // panel is open, it runs warden every few seconds.
 
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 // MARK: - Data from warden
@@ -1200,6 +1201,36 @@ enum Main {
 /// Opening the app again (Finder, Spotlight, `open -a Warden`) while it runs
 /// brings back the window.
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        Self.setUp()
+    }
+
+    /// Installed from the dmg: on first launch from Applications, set up the
+    /// command line tool, background agents and status line hook with the
+    /// bundled warden.py, and open at login. A checkout install
+    /// (scripts/build-app.sh --install) has done both already.
+    static func setUp() {
+        let bundle = Bundle.main.bundlePath
+        guard bundle.hasSuffix(".app"), !bundle.hasPrefix("/Volumes/"),
+              !bundle.contains("/AppTranslocation/") else { return }
+        let home = NSHomeDirectory()
+        let fm = FileManager.default
+        let link = home + "/.local/bin/warden"
+        if (try? fm.destinationOfSymbolicLink(atPath: link)) == nil,
+           let script = Bundle.main.path(forResource: "warden", ofType: "py") {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
+            p.arguments = [script, "install"]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            try? p.run()
+        }
+        let checkoutAgent = home + "/Library/LaunchAgents/io.github.htxryan.warden.app.plist"
+        if !fm.fileExists(atPath: checkoutAgent), SMAppService.mainApp.status != .enabled {
+            try? SMAppService.mainApp.register()
+        }
+    }
+
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         MainActor.assumeIsolated { Store.shared.openMain?() }
         return true

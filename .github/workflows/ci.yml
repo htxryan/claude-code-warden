@@ -36,13 +36,13 @@ jobs:
         run: scripts/build-app.sh
       - name: Render smoke test
         run: dist/Warden.app/Contents/MacOS/Warden --render render.png tests/fixtures/status.json --window
-      - name: Zip
-        run: ditto -c -k --keepParent dist/Warden.app Warden.app.zip
+      - name: Disk image
+        run: scripts/build-dmg.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Warden.app
+          name: Warden
           path: |
-            Warden.app.zip
+            dist/Warden.dmg
             render.png
 
   # Tags only: signed with Developer ID and notarized on a hosted runner that
@@ -87,7 +87,7 @@ jobs:
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/Warden.app.zip --title "$GITHUB_REF_NAME" --generate-notes
+        run: gh release create "$GITHUB_REF_NAME" dist/Warden.dmg --title "$GITHUB_REF_NAME" --generate-notes
       - name: Remove the credentials
         if: always()
         run: rm -f "$RUNNER_TEMP/notary.p8"; security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true

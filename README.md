@@ -6,7 +6,11 @@ A macOS watchdog for Claude Code sessions. It tracks the memory and CPU of each 
 
 ## Install
 
-Requires macOS 14+, `/usr/bin/python3` (3.9+), Xcode Command Line Tools for the app, and `tmux` for Remote Control servers.
+Requires macOS 14+ and `/usr/bin/python3` (Xcode Command Line Tools). Remote Control servers also need `tmux`.
+
+Download `Warden.dmg` from [Releases](https://github.com/htxryan/claude-code-warden/releases), drag Warden to Applications and open it. On first launch it sets up the `warden` command, the background agents and the status line hook, and opens at login.
+
+Or from source:
 
 ```bash
 git clone https://github.com/htxryan/claude-code-warden ~/src/claude-code-warden
@@ -14,8 +18,6 @@ cd ~/src/claude-code-warden
 python3 warden.py install        # agents, status line hook, ~/.local/bin/warden
 scripts/build-app.sh --install   # window + menu bar app (optional)
 ```
-
-Or download the signed, notarized `Warden.app.zip` from [Releases](https://github.com/htxryan/claude-code-warden/releases).
 
 ## Commands
 
@@ -47,7 +49,7 @@ scripts/build-app.sh
 dist/Warden.app/Contents/MacOS/Warden --render out.png tests/fixtures/status.json --window
 ```
 
-CI runs the tests and a universal app build on every push. A `v*` tag runs `scripts/release.sh` with the `mac-signing` environment's Developer ID and notary key, and publishes the signed, notarized `Warden.app.zip`.
+CI runs the tests and a universal app build on every push. A `v*` tag runs `scripts/release.sh` with the `mac-signing` environment's Developer ID and notary key, and publishes the signed, notarized `Warden.dmg`.
 
 ## License
 
