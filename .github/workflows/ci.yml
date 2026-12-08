@@ -45,20 +45,49 @@ jobs:
             Warden.app.zip
             render.png
 
-  # Tags only: signed and notarized on a self-hosted runner on the maintainer's
-  # Mac (label warden-signing), which holds the Developer ID certificate and
-  # the notarytool keychain profile. Pull requests never run here.
+  # Tags only: signed with Developer ID and notarized on a hosted runner that
+  # GitHub throws away afterwards. The credentials are secrets of the
+  # mac-signing environment, which only v* tags can use.
   release:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: test
-    runs-on: [self-hosted, warden-signing]
+    runs-on: macos-latest
+    environment: mac-signing
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+      - name: Signing and notarization credentials
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          NOTARY_KEY: ${{ secrets.MAC_APPLE_API_KEY }}
+        run: |
+          if [ -z "$CSC_LINK" ] || [ -z "$NOTARY_KEY" ]; then
+            echo "::error::A release must be signed and notarized: the mac-signing environment gave no certificate or notary key."
+            exit 1
+          fi
+          umask 077
+          kc="$RUNNER_TEMP/signing.keychain-db"; pw="$(uuidgen)"
+          security create-keychain -p "$pw" "$kc"
+          security set-keychain-settings -lut 3600 "$kc"
+          security unlock-keychain -p "$pw" "$kc"
+          printf '%s' "$CSC_LINK" | base64 -D > "$RUNNER_TEMP/devid.p12"
+          security import "$RUNNER_TEMP/devid.p12" -k "$kc" -P "$CSC_KEY_PASSWORD" -T /usr/bin/codesign
+          rm -f "$RUNNER_TEMP/devid.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          printf '%s\n' "$NOTARY_KEY" > "$RUNNER_TEMP/notary.p8"
+          echo "WARDEN_NOTARY_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
       - name: Build, sign, notarize
+        env:
+          WARDEN_NOTARY_KEY_ID: ${{ secrets.MAC_APPLE_API_KEY_ID }}
+          WARDEN_NOTARY_ISSUER: ${{ secrets.MAC_APPLE_API_ISSUER }}
         run: scripts/release.sh
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$GITHUB_REF_NAME" dist/Warden.app.zip --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Remove the credentials
+        if: always()
+        run: rm -f "$RUNNER_TEMP/notary.p8"; security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true

@@ -51,7 +51,7 @@ scripts/build-app.sh
 dist/Warden.app/Contents/MacOS/Warden --render out.png tests/fixtures/status.json --window
 ```
 
-CI runs the tests and a universal app build on every push. A `v*` tag runs `scripts/release.sh` on the maintainer's self-hosted runner, which signs, notarizes and publishes `Warden.app.zip`.
+CI runs the tests and a universal app build on every push. A `v*` tag runs `scripts/release.sh` with the `mac-signing` environment's Developer ID and notary key, and publishes the signed, notarized `Warden.app.zip`.
 
 ## License
 
