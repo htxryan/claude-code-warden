@@ -55,6 +55,9 @@ STATE_PATH = os.path.join(LOG_DIR, "state.json")
 SAMPLES_PATH = os.path.join(LOG_DIR, "samples.jsonl")
 REAPS_PATH = os.path.join(LOG_DIR, "reaps.log")
 SNAPSHOTS_PATH = os.path.join(LOG_DIR, "snapshots.log")
+# Plan usage (rate_limits) that a status line command saves; see `warden usage`.
+USAGE_PATH = os.path.join(LOG_DIR, "usage.json")
+USAGE_WINDOWS = (("five_hour", "Current session"), ("seven_day", "This week"))
 CONFIG_PATH = os.path.join(HOME, ".config", "warden", "config.json")
 DESKTOP_SESSIONS = os.path.join(HOME, "Library", "Application Support", "Claude", "claude-code-sessions")
 LABEL = "io.github.htxryan.warden"
@@ -119,6 +122,8 @@ DEFAULT_CONFIG = {
     # `claude remote-control --permission-mode`); empty = Claude Code's default.
     # Takes effect at `warden rc install`.
     "rc_permission_mode": "",
+    # launchd label of the agent that runs Remote Control servers, if not ours.
+    "rc_agent": "",
 }
 
 RUNTIMES = {
@@ -619,6 +624,41 @@ def rc_totals(model: Model) -> Tuple[int, int]:
     return len(rc), mem
 
 
+def usage_record(payload: Dict, now: float, path: str = USAGE_PATH) -> bool:
+    """Save rate_limits from a status line payload. False when it has none."""
+    limits = payload.get("rate_limits") if isinstance(payload, dict) else None
+    if not isinstance(limits, dict) or not limits:
+        return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    tmp = "%s.%d" % (path, os.getpid())
+    with open(tmp, "w") as f:
+        json.dump({"ts": int(now), "rate_limits": limits}, f)
+    os.replace(tmp, path)
+    return True
+
+
+def usage_read(now: float, path: str = USAGE_PATH) -> Optional[Dict]:
+    """The last saved usage: each window's used %, reset time, and whether it reset since."""
+    try:
+        with open(path) as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    limits = data.get("rate_limits") or {}
+    windows = []
+    for key, label in USAGE_WINDOWS:
+        w = limits.get(key)
+        if not isinstance(w, dict) or w.get("used_percentage") is None:
+            continue
+        resets = w.get("resets_at")
+        expired = bool(resets) and resets <= now
+        windows.append({"id": key, "label": label, "used": 0.0 if expired else float(w["used_percentage"]),
+                        "resets_at": resets, "expired": expired})
+    if not windows:
+        return None
+    return {"ts": data.get("ts", 0), "age_s": int(now - data.get("ts", now)), "windows": windows}
+
+
 def rc_tag(path: str) -> str:
     """The tmux socket tag claude-rc-start.sh uses for a folder: its name, dots and spaces as dashes."""
     return os.path.basename(path.rstrip("/")).replace(".", "-").replace(" ", "-")
@@ -1013,6 +1053,7 @@ def status_json(model: Model, system: System, now: float, cfg: Dict) -> Dict:
         "sessions": sessions,
         "rc_servers": {"count": rc_n, "mem_mb": rc_mem // 2 ** 20},
         "rc_list": rc_list(model, rc_read_folders()),
+        "usage": usage_read(now),
         "leftovers": [dict(l, procs=[proc_json(model.by_pid[pid]) for pid in l["pids"]])
                       for l in leftovers_json(model)],
         "others": [{"name": name, "procs": len(ps), "mem_mb": sum(p.mem for p in ps) // 2 ** 20,
@@ -1202,6 +1243,7 @@ RC_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 
 def cmd_rc(args, cfg):
     domain = "gui/%d" % os.getuid()
+    agent = cfg.get("rc_agent") or RC_AGENT
     if args.action == "install":
         os.makedirs(LOG_DIR, exist_ok=True)
         with open(RC_PLIST_PATH, "w") as f:
@@ -1244,7 +1286,7 @@ def cmd_rc(args, cfg):
             print("%s has the same name as %s, which already has a server." % (path, clash[0]), file=sys.stderr)
             return 1
         rc_edit_folders(add=path)
-        r = subprocess.run([_tool("launchctl"), "kickstart", "-k", domain + "/" + RC_AGENT], capture_output=True)
+        r = subprocess.run([_tool("launchctl"), "kickstart", "-k", domain + "/" + agent], capture_output=True)
         if r.returncode != 0:
             print("Added %s to %s, but the Remote Control agent is not loaded: run `warden rc install`." % (
                 path, RC_FOLDERS_FILE))
@@ -1553,6 +1595,30 @@ def cmd_uninstall(args, cfg):
     return 0
 
 
+def cmd_usage(args, cfg):
+    now = time.time()
+    if args.record:
+        try:
+            payload = json.load(sys.stdin)
+        except ValueError:
+            return 0  # a status line must never fail because of us
+        usage_record(payload, now)
+        return 0
+    u = usage_read(now)
+    if args.json:
+        print(json.dumps(u))
+        return 0
+    if not u:
+        print("No usage saved yet. Add to your status line command:\n"
+              "  printf '%s' \"$input\" | warden usage --record")
+        return 0
+    for w in u["windows"]:
+        when = "reset" if w["expired"] else time.strftime("resets %a %H:%M", time.localtime(w["resets_at"])) if w["resets_at"] else ""
+        print("%-16s %5.1f%% used  %s" % (w["label"], w["used"], when))
+    print("as of %s ago" % dur(u["age_s"]))
+    return 0
+
+
 def cmd_config(args, cfg):
     print("# %s (%s)" % (CONFIG_PATH, "present" if os.path.exists(CONFIG_PATH) else "absent: defaults"))
     print(json.dumps(cfg, indent=2))
@@ -1586,6 +1652,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     ins.add_argument("--force", action="store_true", help="install even from a git worktree")
     sub.add_parser("uninstall", help="remove the launchd agent and the link")
     sub.add_parser("config", help="show the effective configuration")
+    us = sub.add_parser("usage", help="Claude plan usage (5-hour and weekly) saved by your status line")
+    us.add_argument("--record", action="store_true", help="read a status line payload on stdin and save its rate_limits")
+    us.add_argument("--json", action="store_true")
     rc = sub.add_parser("rc", help="Remote Control servers: list, start or stop one (folder list: %s)" % RC_FOLDERS_FILE)
     rc.add_argument("action", choices=["list", "start", "stop", "install", "uninstall"])
     rc.add_argument("path", nargs="?", help="folder (start, stop) or server tag (stop)")
@@ -1598,7 +1667,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     handler = {
         "top": cmd_top, "leftovers": cmd_leftovers, "reap": cmd_reap, "kill-session": cmd_kill_session,
         "tick": cmd_tick, "log": cmd_log, "install": cmd_install, "uninstall": cmd_uninstall, "config": cmd_config,
-        "rc": cmd_rc,
+        "rc": cmd_rc, "usage": cmd_usage,
     }[args.cmd]
     return handler(args, cfg) or 0
 

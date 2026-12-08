@@ -26,6 +26,7 @@ Or download `Warden.app.zip` from [Releases](https://github.com/htxryan/claude-c
 | `warden reap [--tier all] --yes` | Stop leftovers (dry run without `--yes`) |
 | `warden kill-session ID --yes` | Stop a session's tasks (`--with-claude` for all of it) |
 | `warden log --hours 12` | Memory, swap and CPU history; what was stopped |
+| `warden usage` | Claude plan usage: current session and this week |
 | `warden rc list \| start PATH \| stop PATH --yes` | Remote Control servers |
 
 ## How it works
@@ -43,6 +44,16 @@ Every 30 s the agent logs a sample to `~/Library/Logs/warden/`, stops leftovers,
 | unowned | Dev tool with no Claude owner | No |
 
 Never stopped: Claude itself, a live session's MCP servers, launchd jobs, processes with `WARDEN_KEEP=1`, and `protect` patterns.
+
+## Claude usage
+
+Claude Code passes plan usage (`rate_limits`) to your status line command. Add one line to that command so Warden can show it:
+
+```bash
+printf '%s' "$input" | ~/.local/bin/warden usage --record   # $input = the JSON on stdin
+```
+
+Claude Code provides the 5-hour and weekly limits only (Pro, Max and Ultra plans), not per-model limits.
 
 ## Remote Control servers
 

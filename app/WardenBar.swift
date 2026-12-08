@@ -89,12 +89,27 @@ struct WRCServer: Decodable, Identifiable {
     var id: String { path }
 }
 
+struct WUsageWindow: Decodable, Identifiable {
+    let id: String
+    let label: String
+    let used: Double
+    let resets_at: Double?
+    let expired: Bool
+}
+
+struct WUsage: Decodable {
+    let ts: Double
+    let age_s: Int
+    let windows: [WUsageWindow]
+}
+
 struct WStatus: Decodable {
     let ts: Int
     let system: WSystem
     let sessions: [WSession]
     let rc_servers: WCount
     let rc_list: [WRCServer]?
+    let usage: WUsage?
     /// Per-core busy fractions; only in test fixtures, for --render.
     let cores: [Double]?
     let leftovers: [WLeftover]
@@ -669,6 +684,51 @@ struct SortHeader: View {
     }
 }
 
+/// Claude plan usage, as the desktop app shows it: from the status line's rate_limits.
+struct UsageSection: View {
+    let usage: WUsage?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if let u = usage {
+                ForEach(u.windows) { w in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(w.label).font(.system(size: 12, weight: .semibold))
+                            Text(resetText(w)).font(.system(size: 10)).foregroundStyle(.secondary)
+                        }
+                        .frame(width: 150, alignment: .leading)
+                        MemBar(fraction: w.used / 100, color: color(w.used))
+                        Text(String(format: "%.0f%% used", w.used)).font(.system(size: 12)).monospacedDigit()
+                            .foregroundStyle(w.used >= 90 ? Color.red : .secondary)
+                            .frame(width: 72, alignment: .trailing)
+                    }
+                }
+                if u.age_s > 3600 {
+                    Text("As of \(dur(Double(u.age_s))) ago: it updates when a Claude Code session's status line refreshes.")
+                        .font(.system(size: 10)).foregroundStyle(.tertiary)
+                }
+            } else {
+                Text("Claude usage shows here once your status line saves it: add `printf '%s' \"$input\" | warden usage --record` to your status line command.")
+                    .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    func color(_ used: Double) -> Color {
+        used >= 90 ? .red : used >= 70 ? .orange : .accentColor
+    }
+
+    func resetText(_ w: WUsageWindow) -> String {
+        if w.expired { return "Reset since last update" }
+        guard let t = w.resets_at else { return "" }
+        let date = Date(timeIntervalSince1970: t)
+        let f = DateFormatter()
+        f.dateFormat = Calendar.current.isDate(date, inSameDayAs: Date()) ? "'Resets' h:mm a" : "'Resets' EEEE h:mm a"
+        return f.string(from: date)
+    }
+}
+
 struct SystemHeader: View {
     let s: WSystem
     var body: some View {
@@ -898,6 +958,8 @@ struct PanelView: View {
             if let st = store.status {
                 SystemHeader(s: st.system)
                 CPUHeader(st: st, colors: sessionColors(st)).padding(.top, 8)
+                Divider().padding(.top, 8)
+                UsageSection(usage: st.usage).padding(.top, 8)
                 Divider().padding(.top, 8)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {

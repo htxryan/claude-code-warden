@@ -291,5 +291,25 @@
   0.1,
   0.07,
   0.04
- ]
+ ],
+ "usage": {
+  "ts": 1796700000,
+  "age_s": 120,
+  "windows": [
+   {
+    "id": "five_hour",
+    "label": "Current session",
+    "used": 38.0,
+    "resets_at": 1796712000,
+    "expired": false
+   },
+   {
+    "id": "seven_day",
+    "label": "This week",
+    "used": 96.0,
+    "resets_at": 1797037200,
+    "expired": false
+   }
+  ]
+ }
 }

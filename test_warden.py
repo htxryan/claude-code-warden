@@ -209,6 +209,24 @@ class RemoteControl(unittest.TestCase):
         self.assertTrue(rows["/w/b"]["configured"])
 
 
+class Usage(unittest.TestCase):
+    def test_record_and_read(self):
+        import os, tempfile
+        f = os.path.join(tempfile.mkdtemp(), "usage.json")
+        self.assertFalse(warden.usage_record({"cwd": "/x"}, NOW, f))
+        payload = {"rate_limits": {"five_hour": {"used_percentage": 23.5, "resets_at": NOW - 10},
+                                   "seven_day": {"used_percentage": 96, "resets_at": NOW + 3600}}}
+        self.assertTrue(warden.usage_record(payload, NOW, f))
+        u = warden.usage_read(NOW + 60, f)
+        self.assertEqual(u["age_s"], 60)
+        five, week = u["windows"]
+        self.assertEqual((five["label"], five["used"], five["expired"]), ("Current session", 0.0, True))
+        self.assertEqual((week["label"], week["used"], week["expired"]), ("This week", 96.0, False))
+
+    def test_nothing_saved(self):
+        self.assertIsNone(warden.usage_read(NOW, "/nonexistent/usage.json"))
+
+
 class Helpers(unittest.TestCase):
     def test_etime(self):
         self.assertEqual(warden._etime_seconds("05"), 5)
