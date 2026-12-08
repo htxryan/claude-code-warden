@@ -8,16 +8,14 @@ A macOS watchdog for Claude Code sessions. It tracks the memory and CPU of each 
 
 Requires macOS 14+ and `/usr/bin/python3` (Xcode Command Line Tools). Remote Control servers also need `tmux`.
 
-Download `Warden.dmg` from [Releases](https://github.com/htxryan/claude-code-warden/releases), drag Warden to Applications and open it. On first launch it sets up the `warden` command, the background agents and the status line hook, and opens at login.
-
-Or from source:
-
 ```bash
 git clone https://github.com/htxryan/claude-code-warden ~/src/claude-code-warden
 cd ~/src/claude-code-warden
 python3 warden.py install        # agents, status line hook, ~/.local/bin/warden
 scripts/build-app.sh --install   # window + menu bar app (optional)
 ```
+
+Signed releases are coming: a `Warden.dmg` on [Releases](https://github.com/htxryan/claude-code-warden/releases) that you drag to Applications and open; on first launch it sets up everything above.
 
 ## Commands
 
@@ -40,6 +38,8 @@ How sessions are tracked, leftover tiers, and where the usage figures come from:
 ```json
 { "idle_hours": 8, "protect_extra": ["my-job\\.py"], "rc_permission_mode": "acceptEdits" }
 ```
+
+A process meant to outlive its session, such as a watcher started with `nohup`, is stopped once its session ends. Start it with `WARDEN_KEEP=1` in its environment, or add a pattern for it to `protect_extra`.
 
 ## Development
 

@@ -921,6 +921,14 @@ struct ContentHeightKey: PreferenceKey {
 
 enum PanelMode { case menu, window, render }
 
+/// PanelView's own state: the window it is in, and the list's natural height.
+/// A ScrollView in a menu bar window has no ideal height of its own and
+/// collapses to zero, so it gets this one.
+final class PanelLocal: ObservableObject {
+    weak var hostWindow: NSWindow?
+    @Published var listHeight: CGFloat = 0
+}
+
 struct PanelView: View {
     @EnvironmentObject var store: Store
     var mode: PanelMode = .menu
@@ -929,10 +937,9 @@ struct PanelView: View {
     @AppStorage("collapsed.rc") private var rcCollapsed = false
     @AppStorage("collapsed.leftovers") private var leftoversCollapsed = false
     @AppStorage("collapsed.others") private var othersCollapsed = false
-    @State private var hostWindow: NSWindow?
-    /// The list's natural height. A ScrollView in a menu bar window has no
-    /// ideal height of its own and collapses to zero, so it gets this one.
-    @State private var listHeight: CGFloat = 0
+    // Not @State: in newer SDKs @State is a macro whose plugin ships only with
+    // Xcode, and the app must build with the Command Line Tools alone.
+    @StateObject private var local = PanelLocal()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -972,9 +979,9 @@ struct PanelView: View {
                         Color.clear.preference(key: ContentHeightKey.self, value: g.size.height)
                     })
                 }
-                .frame(height: mode == .window ? nil : min(max(listHeight, 60), 620))
+                .frame(height: mode == .window ? nil : min(max(local.listHeight, 60), 620))
                 .frame(maxHeight: mode == .window ? .infinity : nil)
-                .onPreferenceChange(ContentHeightKey.self) { listHeight = $0 }
+                .onPreferenceChange(ContentHeightKey.self) { local.listHeight = $0 }
             } else if let e = store.error {
                 Text(e).font(.system(size: 11)).foregroundStyle(.red)
             } else {
@@ -1000,10 +1007,10 @@ struct PanelView: View {
                alignment: .top)
         .background(Group {
             if mode == .menu {
-                WindowObserver(occlusion: false) { w in hostWindow = w } onChange: { store.setVisible("menu", $0) }
+                WindowObserver(occlusion: false) { w in local.hostWindow = w } onChange: { store.setVisible("menu", $0) }
             } else if mode == .window {
                 WindowObserver(occlusion: true) { w in
-                    hostWindow = w
+                    local.hostWindow = w
                     applyLevel()
                 } onChange: { store.setVisible("window", $0) }
             }
@@ -1033,7 +1040,7 @@ struct PanelView: View {
     }
 
     func applyLevel() {
-        hostWindow?.level = onTop ? .floating : .normal
+        local.hostWindow?.level = onTop ? .floating : .normal
     }
 
     @ViewBuilder
@@ -1226,8 +1233,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let p = Process()
             p.executableURL = URL(fileURLWithPath: "/usr/bin/python3")
             p.arguments = [script, "install"]
-            p.standardOutput = FileHandle.nullDevice
-            p.standardError = FileHandle.nullDevice
+            // What install did (and which settings file it changed) goes to a log.
+            let logs = home + "/Library/Logs/warden"
+            try? fm.createDirectory(atPath: logs, withIntermediateDirectories: true)
+            let log = logs + "/setup.log"
+            fm.createFile(atPath: log, contents: nil)
+            let out = FileHandle(forWritingAtPath: log) ?? FileHandle.nullDevice
+            p.standardOutput = out
+            p.standardError = out
             try? p.run()
         }
         let checkoutAgent = home + "/Library/LaunchAgents/io.github.htxryan.warden.app.plist"

@@ -1332,6 +1332,8 @@ def cmd_rc(args, cfg):
                                                           matches[0] if matches else None), cfg["max_log_lines"])
     print("Stopped the Remote Control server for %s%s." % (matches[0] if matches else tag,
                                                          "" if r.returncode == 0 else " (no tmux server was running)"))
+    if not rc_read_folders() and agent == RC_AGENT and rc_agent_uninstall():
+        print("No folders left: unloaded the Remote Control agent.")
     return 0
 
 
@@ -1608,12 +1610,16 @@ def cmd_install(args, cfg):
     print("Loaded %s (every %ds). Logs: %s" % (PLIST_PATH, args.interval, LOG_DIR))
     if not args.no_statusline:
         what = statusline_wire()
-        print({"already": "Claude Code status line already reports usage to warden.",
-               "wrapped": "Claude Code status line now reports usage to warden, then runs yours as before.",
-               "added": "Added a Claude Code status line that reports usage to warden (it shows nothing)."}[what])
-    err = rc_agent_install(cfg)
-    print("Remote Control: " + (err or "a server runs for each folder you add with `warden rc start PATH` or in the app"
-                                + ("" if shutil.which("tmux", path=TOOL_PATH) else " (needs tmux: brew install tmux)")))
+        target = os.path.realpath(CLAUDE_SETTINGS)
+        where = CLAUDE_SETTINGS + ("" if target == CLAUDE_SETTINGS else " -> " + target)
+        print({"already": "Claude Code status line already reports usage to warden (%s).",
+               "wrapped": "Claude Code status line in %s now reports usage to warden, then runs yours as before.",
+               "added": "Added a status line to %s that reports usage to warden (it shows nothing)."}[what] % where)
+    # The Remote Control agent loads with the first folder (warden rc start).
+    if rc_read_folders():
+        err = rc_agent_install(cfg)
+        if err:
+            print("Remote Control: " + err, file=sys.stderr)
     return 0
 
 
@@ -1667,11 +1673,16 @@ def _load_json(path: str, default):
 
 
 def _save_json(path: str, data):
+    # Write through a symlink (settings.json is often linked into a dotfiles
+    # repository): replace the file it points to, not the link, and keep its mode.
+    path = os.path.realpath(path)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     tmp = "%s.%d" % (path, os.getpid())
     with open(tmp, "w") as f:
         json.dump(data, f, indent=2)
         f.write("\n")
+    if os.path.exists(path):
+        shutil.copymode(path, tmp)
     os.replace(tmp, path)
 
 

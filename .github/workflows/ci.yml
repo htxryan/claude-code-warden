@@ -32,6 +32,10 @@ jobs:
     needs: test
     steps:
       - uses: actions/checkout@v4
+      - name: Build with the Command Line Tools only (no Xcode)
+        run: |
+          test -d /Library/Developer/CommandLineTools || { echo "::error::No Command Line Tools on this runner"; exit 1; }
+          DEVELOPER_DIR=/Library/Developer/CommandLineTools scripts/build-app.sh
       - name: Build Warden.app (universal)
         run: scripts/build-app.sh
       - name: Render smoke test

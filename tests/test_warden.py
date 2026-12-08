@@ -243,6 +243,26 @@ class Usage(unittest.TestCase):
         with open(settings) as f:
             self.assertEqual(json.load(f)["statusLine"], orig)
 
+    def test_statusline_wire_writes_through_a_symlink(self):
+        import json, os, stat, tempfile
+        d = tempfile.mkdtemp()
+        os.makedirs(os.path.join(d, "repo"))
+        real, link, saved = os.path.join(d, "repo", "settings.json"), os.path.join(d, "settings.json"), os.path.join(d, "saved.json")
+        orig = {"type": "command", "command": "~/.claude/statusline.sh"}
+        with open(real, "w") as f:
+            json.dump({"statusLine": orig}, f)
+        os.chmod(real, 0o600)
+        os.symlink(real, link)
+        warden.statusline_wire(link, saved, "W")
+        self.assertTrue(os.path.islink(link))
+        with open(real) as f:
+            self.assertEqual(json.load(f)["statusLine"]["command"], "W")
+        self.assertEqual(stat.S_IMODE(os.stat(real).st_mode), 0o600)
+        self.assertTrue(warden.statusline_unwire(link, saved, "W"))
+        self.assertTrue(os.path.islink(link))
+        with open(real) as f:
+            self.assertEqual(json.load(f)["statusLine"], orig)
+
     def test_statusline_wire_without_one(self):
         import json, os, tempfile
         d = tempfile.mkdtemp()

@@ -24,4 +24,4 @@ Claude Code provides the 5-hour and weekly limits only (Pro, Max and Ultra plans
 
 ## Remote Control servers
 
-`warden install` loads a launchd agent that keeps one `claude remote-control` server running, in its own tmux session, for each folder in `~/.config/claude-rc/folders`. `warden rc start|stop` and the app edit that list. A server restarts 30 s after it exits, and a folder that leaves the list loses its server within a minute. To run the servers with your own agent instead, set `rc_agent` in the config to its launchd label.
+A launchd agent, loaded when you add the first folder and unloaded when you remove the last, keeps one `claude remote-control` server running, in its own tmux session, for each folder in `~/.config/claude-rc/folders`. `warden rc start|stop` and the app edit that list. A server restarts 30 s after it exits, and a folder that leaves the list loses its server within a minute. To run the servers with your own agent instead, set `rc_agent` in the config to its launchd label.
