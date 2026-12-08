@@ -6,12 +6,12 @@ A macOS watchdog for Claude Code sessions. It tracks the memory and CPU of each 
 
 ## Install
 
-Requires macOS 14+, `/usr/bin/python3` (3.9+), and Xcode Command Line Tools for the app.
+Requires macOS 14+, `/usr/bin/python3` (3.9+), Xcode Command Line Tools for the app, and `tmux` for Remote Control servers.
 
 ```bash
 git clone https://github.com/htxryan/claude-code-warden ~/src/claude-code-warden
 cd ~/src/claude-code-warden
-python3 warden.py install        # background agent + ~/.local/bin/warden
+python3 warden.py install        # agents, status line hook, ~/.local/bin/warden
 scripts/build-app.sh --install   # window + menu bar app (optional)
 ```
 
@@ -31,10 +31,6 @@ Or download the signed, notarized `Warden.app.zip` from [Releases](https://githu
 
 How sessions are tracked, leftover tiers, and where the usage figures come from: [docs/how-it-works.md](docs/how-it-works.md).
 
-## Remote Control servers
-
-`warden rc install` keeps one `claude remote-control` server running for each folder in `~/.config/claude-rc/folders` (requires `tmux`). Add or remove folders with `warden rc start|stop` or in the app.
-
 ## Configuration
 
 `~/.config/warden/config.json` overrides any key shown by `warden config`:
@@ -46,7 +42,7 @@ How sessions are tracked, leftover tiers, and where the usage figures come from:
 ## Development
 
 ```bash
-python3 -m unittest -v test_warden
+python3 -m unittest discover -v tests
 scripts/build-app.sh
 dist/Warden.app/Contents/MacOS/Warden --render out.png tests/fixtures/status.json --window
 ```

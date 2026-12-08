@@ -3,10 +3,13 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""Tests for warden's ownership and leftover tiers. Run: python3 -m unittest -v test_warden"""
+"""Tests for warden. Run: python3 -m unittest discover -v tests"""
+import os
+import sys
 import unittest
 
-import warden
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import warden  # noqa: E402
 
 ME = 502
 NOW = 1_000_000.0
@@ -248,6 +251,9 @@ class Usage(unittest.TestCase):
         self.assertTrue(warden.statusline_unwire(settings, saved, "W"))
         with open(settings) as f:
             self.assertNotIn("statusLine", json.load(f))
+
+    def test_rc_agent_left_to_another_launchd_agent(self):
+        self.assertIsNone(warden.rc_agent_install({"rc_agent": "com.example.other"}))
 
     def test_nothing_saved(self):
         self.assertIsNone(warden.usage_read(NOW, "/nonexistent/usage.json"))

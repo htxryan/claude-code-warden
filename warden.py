@@ -41,6 +41,7 @@ import glob
 import json
 import os
 import re
+import shutil
 import signal
 import struct
 import subprocess
@@ -69,7 +70,7 @@ LABEL = "io.github.htxryan.warden"
 PLIST_PATH = os.path.join(HOME, "Library", "LaunchAgents", LABEL + ".plist")
 LINK_PATH = os.path.join(HOME, ".local", "bin", "warden")
 # Remote Control servers: rc/claude-rc-start.sh, run by the RC_AGENT launchd
-# agent (`warden rc install`), keeps one per folder listed in this file.
+# agent (set up by `warden install`), keeps one per folder listed in this file.
 RC_FOLDERS_FILE = os.path.join(HOME, ".config", "claude-rc", "folders")
 RC_AGENT = LABEL + ".rc"
 RC_PLIST_PATH = os.path.join(HOME, "Library", "LaunchAgents", RC_AGENT + ".plist")
@@ -125,7 +126,7 @@ DEFAULT_CONFIG = {
     "max_log_lines": 20000,
     # Permission mode for sessions that Remote Control servers start (passed to
     # `claude remote-control --permission-mode`); empty = Claude Code's default.
-    # Takes effect at `warden rc install`.
+    # Takes effect at `warden install`.
     "rc_permission_mode": "",
     # launchd label of the agent that runs Remote Control servers, if not ours.
     "rc_agent": "",
@@ -1246,27 +1247,32 @@ RC_PLIST = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+def rc_agent_install(cfg) -> Optional[str]:
+    """Load the Remote Control launchd agent. None if loaded, else why not."""
+    if (cfg.get("rc_agent") or RC_AGENT) != RC_AGENT:
+        return None  # another launchd agent runs the servers (config rc_agent)
+    domain = "gui/%d" % os.getuid()
+    os.makedirs(LOG_DIR, exist_ok=True)
+    with open(RC_PLIST_PATH, "w") as f:
+        f.write(RC_PLIST.format(label=RC_AGENT, script=RC_SCRIPT, logs=LOG_DIR,
+                                mode=cfg.get("rc_permission_mode") or ""))
+    subprocess.run([_tool("launchctl"), "bootout", domain + "/" + RC_AGENT], capture_output=True)
+    r = subprocess.run([_tool("launchctl"), "bootstrap", domain, RC_PLIST_PATH], capture_output=True, text=True)
+    return None if r.returncode == 0 else "launchctl bootstrap failed: %s" % (r.stderr.strip() or r.returncode)
+
+
+def rc_agent_uninstall() -> bool:
+    """Unload warden's Remote Control agent. Running servers stay until stopped."""
+    subprocess.run([_tool("launchctl"), "bootout", "gui/%d/%s" % (os.getuid(), RC_AGENT)], capture_output=True)
+    if os.path.exists(RC_PLIST_PATH):
+        os.remove(RC_PLIST_PATH)
+        return True
+    return False
+
+
 def cmd_rc(args, cfg):
     domain = "gui/%d" % os.getuid()
     agent = cfg.get("rc_agent") or RC_AGENT
-    if args.action == "install":
-        os.makedirs(LOG_DIR, exist_ok=True)
-        with open(RC_PLIST_PATH, "w") as f:
-            f.write(RC_PLIST.format(label=RC_AGENT, script=RC_SCRIPT, logs=LOG_DIR,
-                                    mode=cfg.get("rc_permission_mode") or ""))
-        subprocess.run([_tool("launchctl"), "bootout", domain + "/" + RC_AGENT], capture_output=True)
-        r = subprocess.run([_tool("launchctl"), "bootstrap", domain, RC_PLIST_PATH], capture_output=True, text=True)
-        if r.returncode != 0:
-            print("launchctl bootstrap failed: %s" % (r.stderr.strip() or r.returncode), file=sys.stderr)
-            return 1
-        print("Loaded %s: a Remote Control server for each folder in %s." % (RC_PLIST_PATH, RC_FOLDERS_FILE))
-        return 0
-    if args.action == "uninstall":
-        subprocess.run([_tool("launchctl"), "bootout", domain + "/" + RC_AGENT], capture_output=True)
-        if os.path.exists(RC_PLIST_PATH):
-            os.remove(RC_PLIST_PATH)
-        print("Removed %s. Running servers stay until stopped (warden rc stop PATH --yes)." % RC_AGENT)
-        return 0
     if args.action == "list":
         model, _ = snapshot(cfg)
         rows = rc_list(model, rc_read_folders())
@@ -1290,12 +1296,17 @@ def cmd_rc(args, cfg):
         if clash:
             print("%s has the same name as %s, which already has a server." % (path, clash[0]), file=sys.stderr)
             return 1
+        if not shutil.which("tmux", path=TOOL_PATH):
+            print("Remote Control servers run in tmux, which is not installed: brew install tmux", file=sys.stderr)
+            return 1
         rc_edit_folders(add=path)
         r = subprocess.run([_tool("launchctl"), "kickstart", "-k", domain + "/" + agent], capture_output=True)
         if r.returncode != 0:
-            print("Added %s to %s, but the Remote Control agent is not loaded: run `warden rc install`." % (
-                path, RC_FOLDERS_FILE))
-            return 0
+            err = rc_agent_install(cfg)  # loading it starts the servers
+            if err:
+                print("Added %s to %s, but could not load the Remote Control agent: %s" % (
+                    path, RC_FOLDERS_FILE, err), file=sys.stderr)
+                return 1
         print("Starting a Remote Control server for %s (mac-%s); it shows on your phone in a few seconds." % (path, rc_tag(path)))
         return 0
     # stop: a path or a tag
@@ -1593,12 +1604,17 @@ def cmd_install(args, cfg):
         print({"already": "Claude Code status line already reports usage to warden.",
                "wrapped": "Claude Code status line now reports usage to warden, then runs yours as before.",
                "added": "Added a Claude Code status line that reports usage to warden (it shows nothing)."}[what])
+    err = rc_agent_install(cfg)
+    print("Remote Control: " + (err or "a server runs for each folder you add with `warden rc start PATH` or in the app"
+                                + ("" if shutil.which("tmux", path=TOOL_PATH) else " (needs tmux: brew install tmux)")))
     return 0
 
 
 def cmd_uninstall(args, cfg):
     if statusline_unwire():
         print("Restored your Claude Code status line")
+    if rc_agent_uninstall():
+        print("Removed %s. Running Remote Control servers stay until stopped (warden rc stop PATH --yes)." % RC_PLIST_PATH)
     subprocess.run(["/bin/launchctl", "bootout", "gui/%d/%s" % (os.getuid(), LABEL)], capture_output=True)
     for path in (PLIST_PATH, LINK_PATH):
         if os.path.islink(path) or os.path.exists(path):
@@ -1742,7 +1758,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     us.add_argument("--json", action="store_true")
     sub.add_parser("statusline", help="Claude Code status line hook (set up by install): saves usage, runs yours")
     rc = sub.add_parser("rc", help="Remote Control servers: list, start or stop one (folder list: %s)" % RC_FOLDERS_FILE)
-    rc.add_argument("action", choices=["list", "start", "stop", "install", "uninstall"])
+    rc.add_argument("action", choices=["list", "start", "stop"])
     rc.add_argument("path", nargs="?", help="folder (start, stop) or server tag (stop)")
     rc.add_argument("--json", action="store_true")
     rc.add_argument("--yes", action="store_true", help="stop: really stop it")

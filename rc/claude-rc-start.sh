@@ -5,7 +5,7 @@
 # session can be started there from the Claude app or claude.ai/code. A server
 # for a folder that is no longer listed is stopped on the next check (60 s).
 #
-# Run by `warden rc install` (a launchd agent); `warden rc start|stop PATH` and
+# Run by a launchd agent that `warden install` sets up; `warden rc start|stop PATH` and
 # the Warden app edit the list and restart the agent so a change applies now.
 #
 # Remote Control wants a terminal, so each server runs in its own detached tmux

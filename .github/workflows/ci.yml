@@ -15,12 +15,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Tests (system Python, what launchd runs)
-        run: /usr/bin/python3 -m unittest -v test_warden
+        run: /usr/bin/python3 -m unittest discover -v tests
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
       - name: Tests (Python 3.13)
-        run: python -m unittest -v test_warden
+        run: python -m unittest discover -v tests
       - name: CLI smoke test
         run: |
           python warden.py config
