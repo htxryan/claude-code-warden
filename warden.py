@@ -149,6 +149,8 @@ TIER_HELP = {
 SHELLS = {"sh", "bash", "zsh", "dash", "fish"}
 NOT_SESSION_ARGS = {"--chrome-native-host"}
 RC_SUBCOMMANDS = {"remote-control", "rc"}
+# The native installer runs Claude Code as ~/.local/share/claude/versions/<version>.
+CLAUDE_VERSIONED_EXE = re.compile(r"/claude/versions/[^/]+$")
 
 # --------------------------------------------------------------------------
 # Reading processes (macOS libproc and sysctl through ctypes)
@@ -246,7 +248,9 @@ class Proc:
 
     @property
     def is_claude(self) -> bool:
-        return self.name == "claude"
+        if self.name == "claude":
+            return True
+        return bool(CLAUDE_VERSIONED_EXE.search(self.exe or self.command.split(" ", 1)[0]))
 
     @property
     def is_rc_server(self) -> bool:
