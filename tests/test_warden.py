@@ -87,6 +87,18 @@ class Ownership(unittest.TestCase):
         self.assertIn(701, m.sessions)
         self.assertEqual(warden.rc_totals(m), (1, 200 << 20))
 
+    def test_versioned_binary_is_claude_and_owns_its_children(self):
+        # the native installer runs sessions as ~/.local/share/claude/versions/<version>
+        rc = proc(700, 1, "/Users/x/.local/bin/claude remote-control", start=1)
+        spawned = proc(701, 700, "/Users/x/.local/share/claude/versions/2.1.341 --print --sdk-url x", start=1)
+        build = proc(40, 1, "dotnet build", env={"CLAUDE_PID": "701"})
+        m = model([launchd(), rc, spawned, build])
+        self.assertIn(701, m.sessions)
+        self.assertEqual(tiers(m), {})
+
+    def test_other_versions_folders_are_not_claude(self):
+        self.assertFalse(proc(10, 1, "/opt/python/versions/3.12").is_claude)
+
     def test_children_of_a_running_non_session_claude_are_not_dead(self):
         rc = proc(700, 1, "/Users/x/.local/bin/claude remote-control", start=1)
         host = proc(600, 1, "/Users/x/.local/bin/claude --chrome-native-host", start=1)
